@@ -6,7 +6,8 @@ export const config = {
   leaveChannelId: '1542208002474516570',
   economyChannelId: '1537263365376708680',
   botOwnerIds: ['1341059228626063361', '1466461677783351447'],
-  botUserId: process.env.DISCORD_CLIENT_ID || '1542559878126641343',
+  // The Lunar Guild Bot account. Players can /rob this account (wallet + bank).
+  botUserId: '1552512524438601728',
   creditsLeaderRoleId: '1545587426876063866',
   millionaireRoleId: '1545587474640666675',
   

@@ -23,15 +23,6 @@ export default {
     .setDescription('Buy a scratchcard for a chance to win credits'),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    // Check if in economy channel
-    if (interaction.channelId !== config.economyChannelId) {
-      const embed = EmbedService.error(
-        'Wrong Channel',
-        `Economy commands can only be used in <#${config.economyChannelId}>`
-      );
-      return interaction.reply({ embeds: [embed], ephemeral: true });
-    }
-
     try {
       await interaction.deferReply();
 

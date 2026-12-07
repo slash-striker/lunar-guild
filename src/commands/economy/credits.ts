@@ -80,15 +80,6 @@ export default {
   async execute(interaction: ChatInputCommandInteraction) {
     const subcommand = interaction.options.getSubcommand();
 
-    // Check if in economy channel (except for owner commands)
-    if (subcommand !== 'add' && subcommand !== 'remove' && interaction.channelId !== config.economyChannelId) {
-      const embed = EmbedService.error(
-        'Wrong Channel',
-        `Economy commands can only be used in <#${config.economyChannelId}>`
-      );
-      return interaction.reply({ embeds: [embed], ephemeral: true });
-    }
-
     try {
       await interaction.deferReply();
 

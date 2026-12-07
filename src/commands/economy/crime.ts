@@ -12,15 +12,6 @@ export default {
     .setDescription('Commit a crime for a chance to earn credits'),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    // Check if in economy channel
-    if (interaction.channelId !== config.economyChannelId) {
-      const embed = EmbedService.error(
-        'Wrong Channel',
-        `Economy commands can only be used in <#${config.economyChannelId}>`
-      );
-      return interaction.reply({ embeds: [embed], ephemeral: true });
-    }
-
     try {
       await interaction.deferReply();
 

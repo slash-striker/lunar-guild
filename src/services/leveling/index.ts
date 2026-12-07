@@ -1,8 +1,10 @@
 import prisma from '../../database/client.ts';
 import { config } from '../../config/index.ts';
 import { EmbedService } from '../../embeds/index.ts';
+import { ServerConfigService } from '../server-config.ts';
+import { claimNotification } from '../notification-dedupe.ts';
 import { DiscordAPIError } from 'discord.js';
-import type { Client, GuildMember, TextChannel } from 'discord.js';
+import type { Client, GuildMember } from 'discord.js';
 
 export class LevelService {
   static async getUserLevel(discordId: string) {
@@ -41,7 +43,12 @@ export class LevelService {
     return Math.floor(config.xpBaseRequirement * Math.pow(config.xpMultiplier, level - 1));
   }
 
-  static async addXP(discordId: string, xpAmount: number, client: Client): Promise<void> {
+  static async addXP(
+    discordId: string,
+    xpAmount: number,
+    client: Client,
+    guildId: string = config.guildId,
+  ): Promise<void> {
     const levelData = await this.ensureUserLevel(discordId);
     
     let newXP = levelData.xp + xpAmount;
@@ -67,24 +74,43 @@ export class LevelService {
       },
     });
 
-    const guild = await client.guilds.fetch(config.guildId);
-    const member = await guild.members.fetch(discordId);
-    await this.syncLevelRole(member, newLevel);
+    // Level roles are only configured for the original guild.
+    if (guildId === config.guildId) {
+      try {
+        const guild = await client.guilds.fetch(guildId);
+        const member = await guild.members.fetch(discordId);
+        await this.syncLevelRole(member, newLevel);
+      } catch (error) {
+        console.error(`Could not sync level role for ${discordId}:`, error);
+      }
+    }
 
     // Check if user leveled up
     if (newLevel > currentLevel) {
-      await this.sendLevelUpNotification(discordId, newLevel, client);
+      await this.sendLevelUpNotification(discordId, newLevel, client, guildId);
     }
   }
 
-  static async sendLevelUpNotification(discordId: string, newLevel: number, client: Client): Promise<void> {
+  static async sendLevelUpNotification(
+    discordId: string,
+    newLevel: number,
+    client: Client,
+    guildId: string = config.guildId,
+  ): Promise<void> {
     try {
-      const guild = await client.guilds.fetch(config.guildId);
-      const member = await guild.members.fetch(discordId);
-      const channel = await client.channels.fetch(config.levelUpChannelId) as TextChannel;
+      // Guard against duplicate gateway deliveries sending the same embed twice.
+      if (!claimNotification(`levelup:${guildId}:${discordId}:${newLevel}`)) return;
 
-      if (!channel) {
-        console.error('Level-up channel not found');
+      const guild = await client.guilds.fetch(guildId);
+      const member = await guild.members.fetch(discordId).catch(() => null);
+      if (!member) return;
+
+      const channelId = await ServerConfigService.getChannel(guildId, 'levelUpChannelId');
+      if (!channelId) return;
+
+      const channel = await client.channels.fetch(channelId).catch(() => null);
+      if (!channel?.isSendable()) {
+        console.error(`Level-up channel ${channelId} was not found or is not sendable`);
         return;
       }
 
@@ -168,9 +194,9 @@ export class LevelService {
     });
   }
 
-  static async getUserRank(discordId: string): Promise<number | null> {
+  static async getUserRank(discordId: string, guildId: string = config.guildId): Promise<number | null> {
     const levels = await prisma.level.findMany({
-      where: { user: { guildId: config.guildId } },
+      where: { user: { guildId } },
       select: { user: { select: { discordId: true } }, level: true, xp: true },
     });
     levels.sort((a, b) => b.level - a.level || b.xp - a.xp);

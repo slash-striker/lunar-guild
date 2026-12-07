@@ -13,9 +13,6 @@ export default {
     // Ignore DMs
     if (!message.guild) return;
 
-    // Ignore messages not in the configured guild
-    if (message.guildId !== config.guildId) return;
-
     // Check XP cooldown
     const canGainXP = await CooldownService.checkCooldown(
       message.author.id,
@@ -24,7 +21,7 @@ export default {
     );
 
     if (canGainXP === null) {
-      await LevelService.addXP(message.author.id, config.xpPerMessage, client);
+      await LevelService.addXP(message.author.id, config.xpPerMessage, client, message.guild.id);
       await CooldownService.setCooldown(message.author.id, 'xp_gain', config.xpCooldown);
     }
   },

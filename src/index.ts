@@ -20,6 +20,13 @@ const client = new Client({
 const commands = new Map();
 const commandsPath = join(process.cwd(), 'src', 'commands');
 
+let resolveCommands: () => void = () => {};
+export const commandsReady = new Promise<void>((resolve) => {
+  resolveCommands = resolve;
+});
+
+const pendingCommandImports: Array<Promise<void>> = [];
+
 function loadCommands(dir: string) {
   const files = readdirSync(dir, { withFileTypes: true });
   
@@ -28,19 +35,20 @@ function loadCommands(dir: string) {
       loadCommands(join(dir, file.name));
     } else if (file.name.endsWith('.ts') && !file.name.endsWith('.test.ts')) {
       const commandPath = join(dir, file.name);
-      import(commandPath).then((command) => {
+      pendingCommandImports.push(import(commandPath).then((command) => {
         if (command.default && command.default.data) {
           commands.set(command.default.data.name, command.default);
           console.log(`Loaded command: ${command.default.data.name}`);
         }
       }).catch((error) => {
         console.error(`Error loading command ${file.name}:`, error);
-      });
+      }));
     }
   }
 }
 
 loadCommands(commandsPath);
+Promise.all(pendingCommandImports).then(() => resolveCommands());
 
 // Load events
 const eventsPath = join(process.cwd(), 'src', 'events');

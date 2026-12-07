@@ -6,8 +6,6 @@ import { EmbedService } from '../../embeds/index.ts';
 import { config } from '../../config/index.ts';
 import prisma from '../../database/client.ts';
 
-const ROBBABLE_BOT_ID = '1542559878126641343';
-
 export default {
   data: new SlashCommandBuilder()
     .setName('rob')
@@ -19,15 +17,6 @@ export default {
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    // Check if in economy channel
-    if (interaction.channelId !== config.economyChannelId) {
-      const embed = EmbedService.error(
-        'Wrong Channel',
-        `Economy commands can only be used in <#${config.economyChannelId}>`
-      );
-      return interaction.reply({ embeds: [embed], ephemeral: true });
-    }
-
     try {
       await interaction.deferReply();
 
@@ -39,7 +28,7 @@ export default {
         return interaction.editReply({ embeds: [embed] });
       }
 
-      if (targetUser.bot && targetUser.id !== ROBBABLE_BOT_ID) {
+      if (targetUser.bot && targetUser.id !== config.botUserId) {
         const embed = EmbedService.error('Error', 'You cannot rob bots.');
         return interaction.editReply({ embeds: [embed] });
       }

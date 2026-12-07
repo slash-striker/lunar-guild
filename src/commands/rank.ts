@@ -31,7 +31,7 @@ export default {
         return;
       }
 
-      const rank = await LevelService.getUserRank(target.id);
+      const rank = await LevelService.getUserRank(target.id, interaction.guildId ?? undefined);
       const required = LevelService.calculateXPRequirement(levelData.level + 1);
       const progress = Math.min(100, (levelData.xp / required) * 100);
       const bar = '█'.repeat(Math.floor(progress / 10)) + '░'.repeat(10 - Math.floor(progress / 10));

@@ -1,6 +1,6 @@
 import { Events, ActivityType } from 'discord.js';
-import prisma from '../database/client.ts';
 import { config } from '../config/index.ts';
+import { ServerConfigService } from '../services/server-config.ts';
 import { EconomyService } from '../services/economy/index.ts';
 import { CooldownService } from '../services/cooldowns/index.ts';
 import { LotteryService } from '../services/economy/lottery.ts';
@@ -13,22 +13,9 @@ export default {
     console.log(`✅ Logged in as ${client.user.tag}`);
     console.log(`📊 Serving ${client.guilds.cache.size} guild(s)`);
 
-    // Initialize server config if it doesn't exist
+    // Initialize a configuration row for every server the bot is in
     try {
-      await prisma.serverConfig.upsert({
-        where: { guildId: config.guildId },
-        update: {},
-        create: {
-          guildId: config.guildId,
-          economyChannelId: config.economyChannelId,
-          levelUpChannelId: config.levelUpChannelId,
-          welcomeChannelId: config.welcomeChannelId,
-          boosterChannelId: config.boosterChannelId,
-          leaveChannelId: config.leaveChannelId,
-          botOwnerId: config.botOwnerIds[0],
-          bankInterestRate: 0.05,
-        },
-      });
+      await ServerConfigService.loadAll([...client.guilds.cache.keys()]);
       console.log('✅ Server config initialized');
     } catch (error) {
       console.error('❌ Error initializing server config:', error);

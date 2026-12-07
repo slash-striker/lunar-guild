@@ -1,7 +1,7 @@
 import { Events } from 'discord.js';
 import { client, commands } from '../index.ts';
-import { config } from '../config/index.ts';
 import { EmbedService } from '../embeds/index.ts';
+import { ServerConfigService } from '../services/server-config.ts';
 import { handleGiveawayJoinButton } from '../commands/admin/giveaway.ts';
 
 const ECONOMY_CHANNEL_COMMANDS = new Set([
@@ -48,20 +48,22 @@ export default {
       return;
     }
 
-    if (
-      ECONOMY_CHANNEL_COMMANDS.has(interaction.commandName) &&
-      interaction.channelId !== config.economyChannelId
-    ) {
-      await interaction.reply({
-        embeds: [
-          EmbedService.error(
-            'Wrong Channel',
-            `This command can only be used in <#${config.economyChannelId}>.`,
-          ),
-        ],
-        ephemeral: true,
-      });
-      return;
+    if (ECONOMY_CHANNEL_COMMANDS.has(interaction.commandName) && interaction.guildId) {
+      // Every server can point economy commands at its own channel.
+      const economyChannelId = await ServerConfigService.getChannel(interaction.guildId, 'economyChannelId');
+
+      if (economyChannelId && interaction.channelId !== economyChannelId) {
+        await interaction.reply({
+          embeds: [
+            EmbedService.error(
+              'Wrong Channel',
+              `This command can only be used in <#${economyChannelId}>.`,
+            ),
+          ],
+          ephemeral: true,
+        });
+        return;
+      }
     }
 
     try {

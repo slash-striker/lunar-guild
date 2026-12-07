@@ -98,7 +98,7 @@ const HELP_SECTIONS: Record<string, { label: string; description: string; emoji:
     label: 'Useful Commands',
     description: 'Quick command reference',
     emoji: '📚',
-    content: '`/help` — Open this guide\n`/lunar-info` — Post the detailed bot information embed (administrator only)\n`/level` — View your level\n`/leaderboard` — View rankings\n`/job-list` — View career progression\n`/job-apply` — Apply for an unlocked job\n\nGame-specific commands also include stats and leaderboard options where available.',
+    content: '`/help` — Open this guide\n`/config` — Set this server’s channels (administrator only)\n`/lunar-info` — Post the detailed bot information embed (administrator only)\n`/level` — View your level\n`/leaderboard` — View rankings\n`/job-list` — View career progression\n`/job-apply` — Apply for an unlocked job\n\nGame-specific commands also include stats and leaderboard options where available.',
   },
 };
 

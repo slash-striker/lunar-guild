@@ -1,15 +1,16 @@
-import { Events, GuildMember, TextChannel } from 'discord.js';
+import { Events, GuildMember } from 'discord.js';
 import { EmbedService } from '../embeds/index.ts';
 import { config } from '../config/index.ts';
+import { ServerConfigService } from '../services/server-config.ts';
 import prisma from '../database/client.ts';
 
 export default {
   name: Events.GuildMemberAdd,
   async execute(member: GuildMember) {
-    // Ignore if not in configured guild
-    if (member.guild.id !== config.guildId) return;
-
     try {
+      // Load (or create) this server's settings
+      const channels = await ServerConfigService.ensure(member.guild.id);
+
       // Check if user is returning
       const existingUser = await prisma.user.findUnique({
         where: { discordId: member.id },
@@ -27,7 +28,8 @@ export default {
         },
       });
 
-      if (!isReturning) {
+      // Level roles are only configured for the original guild.
+      if (!isReturning && member.guild.id === config.guildId) {
         const levelZeroRole = member.guild.roles.cache.get(config.levelingRoles[0].roleId);
         const botMember = member.guild.members.me;
 
@@ -46,10 +48,12 @@ export default {
         }
       }
 
-      // Send welcome embed
-      const channel = await member.guild.channels.fetch(config.welcomeChannelId) as TextChannel;
-      if (!channel) {
-        console.error('Welcome channel not found');
+      // Send welcome embed to the channel configured for this server
+      if (!channels.welcomeChannelId) return;
+
+      const channel = await member.guild.channels.fetch(channels.welcomeChannelId).catch(() => null);
+      if (!channel?.isSendable()) {
+        console.error(`Welcome channel ${channels.welcomeChannelId} was not found or is not sendable`);
         return;
       }
 

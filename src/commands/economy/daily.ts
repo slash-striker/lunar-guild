@@ -97,18 +97,6 @@ export default {
     // CHANNEL CHECK
     // ============================================================
 
-    if (interaction.channelId !== config.economyChannelId) {
-      const embed = EmbedService.error(
-        'Wrong Channel',
-        `Economy commands can only be used in <#${config.economyChannelId}>`
-      );
-
-      return interaction.reply({
-        embeds: [embed],
-        ephemeral: true,
-      });
-    }
-
     try {
       // ============================================================
       // DEFER
