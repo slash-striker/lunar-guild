@@ -1,7 +1,5 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction, ButtonBuilder, ButtonStyle, ActionRowBuilder } from 'discord.js';
 import { BankRobberyService } from '../../services/economy/bankrobbery.ts';
-import { EconomyService } from '../../services/economy/index.ts';
-import { CooldownService } from '../../services/cooldowns/index.ts';
 import { EmbedService } from '../../embeds/index.ts';
 import { config } from '../../config/index.ts';
 import prisma from '../../database/client.ts';
@@ -30,11 +28,18 @@ async function notifyMobilePhoneOwners(
 export default {
   data: new SlashCommandBuilder()
     .setName('bankrob')
-    .setDescription('Start or join a bank robbery'),
+    .setDescription('Start or join a bank robbery against another user\'s savings')
+    .addUserOption(option =>
+      option.setName('user')
+        .setDescription('Whose bank to rob (required when starting a robbery)')
+        .setRequired(false)
+    ),
 
   async execute(interaction: ChatInputCommandInteraction) {
     try {
       await interaction.deferReply();
+
+      const targetUser = interaction.options.getUser('user');
 
       // Ensure user exists
       await prisma.user.upsert({
@@ -51,8 +56,8 @@ export default {
 
       if (activeRobbery) {
         // User is joining an existing robbery
-        const data = JSON.parse(activeRobbery.payload) as { participants: string[] };
-        
+        const data = JSON.parse(activeRobbery.payload) as { participants: string[]; targetDiscordId?: string };
+
         if (data.participants.includes(interaction.user.id)) {
           const embed = EmbedService.warning(
             'Already Participating',
@@ -63,10 +68,11 @@ export default {
 
         const participantCount = await BankRobberyService.joinBankRobbery(interaction.user.id, activeRobbery.id);
         const remainingSlots = config.bankRobberyMaxParticipants - participantCount;
+        const targetLine = data.targetDiscordId ? `\n**Target:** <@${data.targetDiscordId}>'s bank` : '';
 
         const embed = EmbedService.success(
           '🏦 Joined Bank Robbery',
-          `You have joined the bank robbery!\n\n` +
+          `You have joined the bank robbery!${targetLine}\n\n` +
           `**Participants:** ${participantCount}/${config.bankRobberyMaxParticipants}\n` +
           `**Remaining Slots:** ${remainingSlots}`
         )
@@ -77,20 +83,30 @@ export default {
 
         // Check if we have enough participants to execute
         if (participantCount >= config.bankrobMinPlayers) {
-          // Execute the robbery
           const result = await BankRobberyService.executeBankRobbery(activeRobbery.id);
+          const targetRef = result.targetDiscordId ? `<@${result.targetDiscordId}>` : 'the target';
 
           if (result.success) {
             const successEmbed = EmbedService.success(
               '🎉 Bank Robbery Successful!',
-              `The bank robbery was successful!\n\n` +
+              `You cleaned out ${targetRef}'s bank!\n\n` +
               `**Participants:** ${result.participants}\n` +
-              `**Reward per Person:** ${(result.rewardPerPerson || 0).toLocaleString()} credits`
+              `**Loot:** ${(result.loot || 0).toLocaleString()} credits\n` +
+              `**Loot per Person:** ${(result.rewardPerPerson || 0).toLocaleString()} credits`
             )
               .setFooter({ text: 'Bank Robbery' })
               .setTimestamp();
 
             await interaction.followUp({ embeds: [successEmbed] });
+          } else if (result.reason === 'no-funds' || result.reason === 'no-target') {
+            const emptyEmbed = EmbedService.warning(
+              '🏦 Nothing to Steal',
+              `${targetRef} no longer has credits in their bank, so the heist was called off.`
+            )
+              .setFooter({ text: 'Bank Robbery' })
+              .setTimestamp();
+
+            await interaction.followUp({ embeds: [emptyEmbed] });
           } else {
             const failEmbed = EmbedService.error(
               '🚔 Bank Robbery Failed',
@@ -109,13 +125,32 @@ export default {
       }
 
       // Starting a new bank robbery
+      if (!targetUser) {
+        const embed = EmbedService.error(
+          'No Target',
+          'You need to choose whose bank to rob: `/bankrob user:@someone`.\n' +
+          'You can only rob a user who has credits in their bank.'
+        );
+        return interaction.editReply({ embeds: [embed] });
+      }
+
+      if (targetUser.id === interaction.user.id) {
+        const embed = EmbedService.error('Error', 'You cannot rob your own bank.');
+        return interaction.editReply({ embeds: [embed] });
+      }
+
+      if (targetUser.bot && targetUser.id !== config.botUserId) {
+        const embed = EmbedService.error('Error', 'You cannot rob bots.');
+        return interaction.editReply({ embeds: [embed] });
+      }
+
       try {
-        const session = await BankRobberyService.startBankRobbery(interaction.user.id);
+        const session = await BankRobberyService.startBankRobbery(interaction.user.id, targetUser.id);
         const notifiedPhones = await notifyMobilePhoneOwners(interaction.client, interaction.user.id);
 
         const embed = EmbedService.info(
           '🏦 Bank Robbery Started',
-          `You have started a bank robbery!\n\n` +
+          `You are robbing ${targetUser.toString()}'s bank!\n\n` +
           `**Participants:** 1/${config.bankRobberyMaxParticipants}\n` +
           `**Minimum Required:** ${config.bankrobMinPlayers}\n\n` +
           `Use \`/bankrob\` to join the robbery!` +

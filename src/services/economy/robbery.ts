@@ -13,9 +13,10 @@ export class RobberyService {
       throw new Error(`You need at least ${config.robMinBalance.toLocaleString()} credits to rob someone.`);
     }
 
-    const targetHoldings = targetAccount.wallet + targetAccount.bank;
+    // Only the target's wallet (holdings) can be robbed, never their bank.
+    const targetHoldings = targetAccount.wallet;
     if (targetHoldings < config.robTargetMinBalance) {
-      throw new Error(`Target must have at least ${config.robTargetMinBalance.toLocaleString()} credits to be robbed.`);
+      throw new Error(`Target must have at least ${config.robTargetMinBalance.toLocaleString()} credits in their wallet to be robbed.`);
     }
 
     // Calculate success chance
@@ -41,7 +42,7 @@ export class RobberyService {
       const stealAmount = Math.floor(targetHoldings * config.robStealPercentage);
       
       // Transfer
-      await EconomyService.removeCreditsFromBalances(targetDiscordId, stealAmount, 'both', 'Robbery', 'ROBBERY');
+      await EconomyService.removeCreditsFromBalances(targetDiscordId, stealAmount, 'wallet', 'Robbery', 'ROBBERY');
       await EconomyService.addCredits(robberDiscordId, stealAmount, 'Robbery proceeds', 'ROBBERY');
 
       // Update stats

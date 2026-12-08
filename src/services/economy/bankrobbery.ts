@@ -17,8 +17,14 @@ export class BankRobberyService {
     return user.id;
   }
 
-  static async startBankRobbery(initiatorDiscordId: string) {
+  static async startBankRobbery(initiatorDiscordId: string, targetDiscordId: string) {
     const initiatorId = await this.getUserId(initiatorDiscordId);
+
+    // The heist only makes sense if the target actually has savings to steal.
+    const targetAccount = await EconomyService.getBalance(targetDiscordId);
+    if (targetAccount.bank <= 0) {
+      throw new Error('That user has no credits in their bank, so there is nothing to rob.');
+    }
     
     // Check if a bank robbery is already in progress
     const activeRobbery = await prisma.gameSession.findFirst({
@@ -47,6 +53,7 @@ export class BankRobberyService {
         payload: JSON.stringify({
           startTime: new Date().toISOString(),
           participants: [initiatorDiscordId],
+          targetDiscordId,
           phase: 'GATHERING',
         }),
       },
@@ -100,8 +107,55 @@ export class BankRobberyService {
       throw new Error('Session not found');
     }
 
-    const data = JSON.parse(session.payload) as { participants: string[]; [key: string]: unknown };
+    const data = JSON.parse(session.payload) as {
+      participants: string[];
+      targetDiscordId?: string;
+      [key: string]: unknown;
+    };
     const participants = data.participants as string[];
+    const targetDiscordId = data.targetDiscordId;
+
+    // The loot comes out of the target's bank, so there is nothing to take if it is empty.
+    if (!targetDiscordId) {
+      await prisma.gameSession.update({
+        where: { id: sessionId },
+        data: {
+          state: 'completed',
+          payload: JSON.stringify({ ...data, phase: 'FAILED', success: false, reason: 'no-target' }),
+        },
+      });
+      return {
+        success: false,
+        penalty: 0,
+        rewardPerPerson: 0,
+        loot: 0,
+        participants: participants.length,
+        targetDiscordId: null,
+        reason: 'no-target' as const,
+      };
+    }
+
+    const targetAccount = await EconomyService.getBalance(targetDiscordId);
+    const loot = Math.floor(targetAccount.bank * config.bankrobStealPercentage);
+
+    if (loot <= 0) {
+      await prisma.gameSession.update({
+        where: { id: sessionId },
+        data: {
+          state: 'completed',
+          payload: JSON.stringify({ ...data, phase: 'FAILED', success: false, reason: 'no-funds' }),
+        },
+      });
+      return {
+        success: false,
+        penalty: 0,
+        rewardPerPerson: 0,
+        loot: 0,
+        participants: participants.length,
+        targetDiscordId,
+        reason: 'no-funds' as const,
+      };
+    }
 
     // Calculate success chance based on participants
     const successChance = Math.min(
@@ -113,15 +167,33 @@ export class BankRobberyService {
     const success = roll < successChance;
 
     if (success) {
-      // Calculate reward
-      const baseReward = config.bankRobberyBaseReward;
-      const participantBonus = participants.length * config.bankRobberyParticipantBonus;
-      const totalReward = baseReward + participantBonus;
-      const rewardPerPerson = Math.floor(totalReward / participants.length);
+      // Take the loot out of the target's bank before paying the crew.
+      try {
+        await EconomyService.removeCreditsFromBalances(targetDiscordId, loot, 'bank', 'Bank robbery loot', 'BANK_ROBBERY');
+      } catch {
+        await prisma.gameSession.update({
+          where: { id: sessionId },
+          data: {
+            state: 'completed',
+            payload: JSON.stringify({ ...data, phase: 'FAILED', success: false, reason: 'no-funds' }),
+          },
+        });
+        return {
+          success: false,
+          penalty: 0,
+          rewardPerPerson: 0,
+          loot: 0,
+          participants: participants.length,
+          targetDiscordId,
+          reason: 'no-funds' as const,
+        };
+      }
 
-      // Distribute rewards
+      const rewardPerPerson = Math.floor(loot / participants.length);
+
+      // Distribute the stolen credits
       for (const participantDiscordId of participants) {
-        await EconomyService.addCredits(participantDiscordId, rewardPerPerson, 'Bank robbery reward', 'BANK_ROBBERY');
+        await EconomyService.addCredits(participantDiscordId, rewardPerPerson, 'Bank robbery loot', 'BANK_ROBBERY', false);
       }
 
       // Update session
@@ -134,6 +206,8 @@ export class BankRobberyService {
             phase: 'COMPLETED',
             success: true,
             rewardPerPerson,
+            loot,
+            targetDiscordId,
             completedAt: new Date().toISOString(),
           }),
         },
@@ -142,7 +216,10 @@ export class BankRobberyService {
       return {
         success: true,
         rewardPerPerson,
+        loot,
         participants: participants.length,
+        targetDiscordId,
+        reason: null,
       };
     } else {
       // Calculate penalty
@@ -175,7 +252,11 @@ export class BankRobberyService {
       return {
         success: false,
         penalty,
+        rewardPerPerson: 0,
+        loot: 0,
         participants: participants.length,
+        targetDiscordId,
+        reason: 'caught' as const,
       };
     }
   }

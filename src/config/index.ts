@@ -27,7 +27,7 @@ export const config = {
   
   // Robbery settings
   robMinBalance: 500,
-  robTargetMinBalance: 1000,
+  robTargetMinBalance: 500,
   robSuccessChance: 0.4,
   robStealPercentage: 0.15,
   
